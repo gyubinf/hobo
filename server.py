@@ -81,23 +81,36 @@ def _norm_cards(cards_text) -> list[dict]:
     return out[:4]
 
 
+def _cat(category) -> str:
+    c = str(category or "")
+    for k in ("음식점", "소품샵", "디저트"):
+        if k in c:
+            return k
+    if any(w in c for w in ("카페", "베이커리", "케이크", "빵")):
+        return "디저트"
+    if any(w in c for w in ("소품", "잡화", "문구", "편집숍", "공방")):
+        return "소품샵"
+    return "음식점"
+
+
 # ---------- 카드뉴스 ----------
 @mcp.tool()
-def list_card_styles(category: str = "") -> dict:
+def list_card_styles(category: str | None = None) -> dict:
     """카드뉴스·포스터 공통 색감 스타일 목록. category(음식점/소품샵/디저트)를 주면 그 업종의 3가지만,
     비우면 전체를 돌려준다. default가 true인 것이 기본 스타일이다."""
     return cards.list_styles(category or None)
 
 
 @mcp.tool()
-def make_card_news(category: str, style: str, store_name: str, area: str, cards_text: list,
-                   ctx: Context = None) -> dict:
+def make_card_news(category: str, cards_text: list | str, store_name: str | None = None, area: str | None = None,
+                   style: str | None = None, ctx: Context = None) -> dict:
     """카드뉴스 4장을 만들고 바로 열 수 있는 링크(view_url)를 돌려준다. 링크를 사용자에게 그대로 전달하면 된다.
     - category: 음식점 / 소품샵 / 디저트
     - style: list_card_styles의 style 값 (모르면 빈 문자열 → 업종 기본 스타일)
     - store_name: 가게 이름, area: 동네 이름(예: 성수동)
     - cards_text: 정확히 4개. 각 항목은 {"title": 큰 문구(줄바꿈은 \\n), "sub": 작은 문구 한 줄, "photo": 사진 구도}
     링크를 열면 카드 4장이 보이고 "4장 모두 이미지로 저장" 버튼으로 PNG를 받을 수 있다."""
+    category, style, store_name, area = _cat(category), style or "", store_name or "우리 가게", area or ""
     cs = _norm_cards(cards_text)
     if not any(c["title"] for c in cs):
         return {"ok": False, "error": "cards_text에 title(큰 문구)이 비어 있어요. 4장의 title/sub/photo를 채워 다시 불러 주세요."}
@@ -116,9 +129,10 @@ def list_poster_layouts() -> list:
 
 
 @mcp.tool()
-def make_poster(category: str, style: str, store_name: str, area: str, headline: str, sub: str,
-                details: list, photo: str, cta: str, eyebrow: str = "", footer: str = "",
-                layout: str = "basic", ctx: Context = None) -> dict:
+def make_poster(category: str, headline: str, store_name: str | None = None, area: str | None = None,
+                sub: str | None = None, details: list | str | None = None, photo: str | None = None,
+                cta: str | None = None, eyebrow: str | None = None, footer: str | None = None,
+                layout: str | None = None, style: str | None = None, ctx: Context = None) -> dict:
     """A4 세로 홍보 포스터를 만들고 바로 열 수 있는 링크(view_url)를 돌려준다 (이미지 저장·A4 인쇄 버튼 포함).
     - category, style, store_name, area: make_card_news와 같음 (style을 모르면 빈 문자열)
     - layout: basic / photo / menu / coupon / event (모르면 basic)
@@ -129,6 +143,9 @@ def make_poster(category: str, style: str, store_name: str, area: str, headline:
       사용자가 말하지 않은 가격·기간은 넣지 말고 "[가격]"처럼 빈칸으로
     - photo: 사진 자리에 적을 사진 구도, cta: 행동 유도 버튼 문구
     - footer: 맨 아래 문구 (비우면 "가게 이름 · #동네")"""
+    category, style, layout = _cat(category), style or "", layout or "basic"
+    store_name, area, sub, photo = store_name or "우리 가게", area or "", sub or "", photo or "대표 사진"
+    cta, eyebrow, footer, headline = cta or "지금 방문하세요", eyebrow or "", footer or "", headline or ""
     if isinstance(details, str):
         details = [d for d in details.split("\n") if d.strip()]
     payload = {"c": category, "s": style, "n": store_name, "a": area, "e": eyebrow, "h": headline, "u": sub,
@@ -199,14 +216,18 @@ def _build_events(weekly_days, weekly_time, launch_date, launch_menu, launch_tim
 
 
 @mcp.tool()
-def make_calendar(store_name: str, weekly_days: list = None, weekly_time: str = "10:00",
-                  launch_date: str = "", launch_menu: str = "", launch_time: str = "10:00",
+def make_calendar(store_name: str | None = None, weekly_days: list | str | None = None, weekly_time: str | None = None,
+                  launch_date: str | None = None, launch_menu: str | None = None, launch_time: str | None = None,
                   ctx: Context = None) -> dict:
     """홍보 알림 캘린더(.ics)를 만들고 내려받기 링크(download_url)를 돌려준다. 날짜 계산은 서버가 한다.
     - 정기 루틴: weekly_days에 요일 목록(예: ["화", "금"]), weekly_time에 시각("10:00")
     - 신메뉴·이벤트 사전 알림: launch_date에 "YYYY-MM-DD", launch_menu에 메뉴 이름 → D-7 예고, D-day 출시, D+7 후기 요청 3개
     - 둘 다 넣어도 된다. 모든 일정은 시작 시각에 알림이 울린다(Asia/Seoul).
     돌려준 schedule 목록과 download_url을 사용자에게 그대로 보여 주면 된다."""
+    store_name, weekly_time, launch_time = store_name or "우리 가게", weekly_time or "10:00", launch_time or "10:00"
+    launch_date, launch_menu = launch_date or "", launch_menu or ""
+    if isinstance(weekly_days, str):
+        weekly_days = [d for d in weekly_days.replace(",", " ").replace("·", " ").split() if d]
     try:
         events = _build_events(weekly_days, weekly_time, launch_date, launch_menu, launch_time,
                                datetime.now(KST).date())
