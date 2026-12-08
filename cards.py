@@ -135,8 +135,10 @@ def render(category: str, style: str, store_name: str, area: str, cards: list[di
 
     css = _fill(BASE_CSS + LAYOUT_CSS[s["layout"]], s) + TOOLS_CSS
     base = f"카드뉴스_{store_name}".replace("'", "")
-    toolbar = ('<div class="toolbar"><button class="btn" onclick="saveAll(\'.card\',base,1080)">⬇ 4장 모두 이미지로 저장</button>'
-               '<div class="hint">1080×1080 PNG로 저장돼요 · 아이폰은 이미지가 열리면 길게 눌러 저장</div></div>')
+    toolbar = ('<div class="toolbar"><button class="btn sub-btn" onclick="toggleEdit(this)">✏️ 글자 수정</button>'
+               '<button class="btn sub-btn" onclick="cutout()">✂️ 누끼</button>'
+               '<button class="btn" onclick="saveAll(\'.card\',base,1080)">⬇ 4장 모두 이미지로 저장</button>'
+               '<div class="hint">📷 칸을 눌러 사진 넣기 → ✂️ 누끼로 배경 지우기 · 1080×1080 PNG로 저장 · 아이폰은 이미지가 열리면 길게 눌러 저장</div></div>')
     html = (
         '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -160,16 +162,59 @@ TOOLS_CSS = """
 .item{width:min(94vw,540px);margin:0 auto 8px;text-align:center}
 .item .btn{margin:4px 0 18px}
 .hint{width:100%;text-align:center;font-size:12px;color:#666}
+.btn.on{background:#E64980;color:#fff}
+body.editing [data-ed]{outline:2px dashed rgba(230,73,128,.8);outline-offset:2px;cursor:text}
+body.capturing [data-ed]{outline:none!important}
+.photo{cursor:pointer}
+.card .photo.has-img{flex:1 1 auto;min-height:110px;margin:14px 0}
+.poster .photo.has-img{min-height:160px}
+.photo.cutout{background-size:contain!important;background-repeat:no-repeat;background-color:transparent!important}
+.cutmsg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 18px;border-radius:12px;
+  font-size:14px;z-index:20;max-width:90vw;text-align:center;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+.photo.has-img{background-size:cover;background-position:center;border:none!important;color:transparent!important;font-size:0!important}
 @media print{.toolbar,.item>.btn,.hint{display:none!important}}
 """
 
 DOWNLOAD_JS = """
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
+const ED_SEL='.card .no,.card .big,.card .sub,.card .tag,.poster .eyebrow,.poster .head,.poster .sub,.poster .details li,.poster .cta,.poster .foot,.coupon .offer,.coupon .cond';
+function toggleEdit(btn){
+  const on=document.body.classList.toggle('editing');
+  document.querySelectorAll(ED_SEL).forEach(e=>{e.setAttribute('data-ed','');e.contentEditable=on?'true':'false';});
+  btn.classList.toggle('on',on); btn.textContent=on?'✅ 수정 끝내기':'✏️ 글자 수정';
+}
+document.addEventListener('click',ev=>{
+  const ph=ev.target.closest('.photo'); if(!ph) return;
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
+  inp.onchange=()=>{const f=inp.files[0]; if(!f) return; const rd=new FileReader();
+    rd.onload=()=>{ph.style.backgroundImage='url('+rd.result+')'; ph.dataset.src=rd.result; ph.classList.add('has-img');
+      ph.classList.remove('cutout'); lastPhoto=ph;}; rd.readAsDataURL(f);};
+  inp.click();
+});
+let lastPhoto=null, bgLib=null;
+function cutMsg(t){let m=document.querySelector('.cutmsg'); if(!m){m=document.createElement('div');m.className='cutmsg';document.body.appendChild(m);}
+  if(t===null){m.remove();return;} m.textContent=t;}
+async function cutout(){
+  const ph=lastPhoto||document.querySelector('.photo.has-img');
+  if(!ph||!ph.dataset.src){alert('먼저 📷 칸을 눌러 사진을 넣어 주세요.');return;}
+  try{
+    cutMsg('✂️ 누끼 준비 중… 처음 한 번은 AI 모델을 받느라 30초~1분 걸려요');
+    if(!bgLib) bgLib=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1/+esm');
+    const blob=await bgLib.removeBackground(ph.dataset.src,{progress:(k,c,t)=>{
+      if(t) cutMsg('✂️ AI 모델 받는 중… '+Math.round(c/t*100)+'%');}});
+    cutMsg('✂️ 배경 지우는 중…');
+    const url=await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(blob);});
+    ph.style.backgroundImage='url('+url+')'; ph.classList.add('cutout');
+    cutMsg('✅ 누끼 완료! 마음에 안 들면 📷 칸을 눌러 사진을 다시 넣으세요'); setTimeout(()=>cutMsg(null),3000);
+  }catch(e){cutMsg(null); alert('누끼를 따지 못했어요. 인터넷 연결을 확인하거나 PC의 Chrome에서 다시 시도해 주세요.');}
+}
 async function saveEl(el, name, width){
   if(!window.html2canvas){alert('이미지 저장 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 화면 캡처를 이용해 주세요.');return;}
   if(document.fonts&&document.fonts.ready){await document.fonts.ready;}
+  document.body.classList.add('capturing');
   const canvas = await html2canvas(el,{scale:width/el.offsetWidth,backgroundColor:null,useCORS:true});
+  document.body.classList.remove('capturing');
   const a=document.createElement('a'); a.download=name+'.png'; a.href=canvas.toDataURL('image/png');
   document.body.appendChild(a); a.click(); a.remove();
 }
@@ -304,9 +349,11 @@ def render_poster(category: str, style: str, store_name: str, area: str, eyebrow
     base_css = POSTER_CSS + (POSTER_LAYOUT[s["layout"]] if layout == "basic" else "") + POSTER_EXTRA[layout]
     css = _fill(base_css, s) + TOOLS_CSS
     base = f"포스터_{store_name}".replace("'", "")
-    toolbar = ('<div class="toolbar"><button class="btn" onclick="saveEl(document.querySelector(\'.poster\'),base,1240)">⬇ 이미지로 저장</button>'
+    toolbar = ('<div class="toolbar"><button class="btn sub-btn" onclick="toggleEdit(this)">✏️ 글자 수정</button>'
+               '<button class="btn sub-btn" onclick="cutout()">✂️ 누끼</button>'
+               '<button class="btn" onclick="saveEl(document.querySelector(\'.poster\'),base,1240)">⬇ 이미지로 저장</button>'
                '<button class="btn sub-btn" onclick="window.print()">🖨 A4 인쇄</button>'
-               '<div class="hint">인스타·카톡용 이미지 또는 A4 인쇄 · 아이폰은 이미지가 열리면 길게 눌러 저장</div></div>')
+               '<div class="hint">📷 칸을 눌러 사진 넣기 → ✂️ 누끼로 배경 지우기 · 아이폰은 저장한 이미지가 열리면 길게 눌러 저장</div></div>')
     html = (
         '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
