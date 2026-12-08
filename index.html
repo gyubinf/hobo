@@ -86,17 +86,84 @@ function renderIcs(p){
     <p class="muted">아이폰: 누르면 '추가' 화면이 나와요. 안드로이드·PC: 내려받은 파일을 열면 캘린더(톡캘린더·구글 캘린더)에 알림과 함께 추가돼요.</p>`;
 }
 
+
+const META=[{"c": "음식점", "s": "warm", "name": "따뜻한 집밥"}, {"c": "음식점", "s": "bold", "name": "강렬한 메뉴판"}, {"c": "음식점", "s": "retro", "name": "레트로 분식"}, {"c": "소품샵", "s": "minimal", "name": "미니멀 화이트"}, {"c": "소품샵", "s": "pastel", "name": "파스텔 다꾸"}, {"c": "소품샵", "s": "vintage", "name": "빈티지 감성"}, {"c": "디저트", "s": "lovely", "name": "러블리 핑크"}, {"c": "디저트", "s": "modern", "name": "모던 카페"}, {"c": "디저트", "s": "season", "name": "시즌 이벤트"}], LAYM=[{"l": "basic", "name": "기본"}, {"l": "photo", "name": "사진 강조"}, {"l": "menu", "name": "메뉴판"}, {"l": "coupon", "name": "쿠폰"}, {"l": "event", "name": "이벤트"}];
+// ---- 디자인 바: 디자인 모아 보기 / 형식 전환 ----
+const DESIGN_CSS=`<style>
+.designbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px;background:#fff7fb;border-bottom:1px solid #f3d3e1;
+  font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+.designbar .b{border:0;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;cursor:pointer;background:#E64980;color:#fff}
+.designbar .b.w{background:#fff;color:#E64980;border:1.5px solid #E64980}
+.gal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;overflow:auto;padding:16px;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+.gal .in{max-width:760px;margin:0 auto;background:#fff;border-radius:16px;padding:16px}
+.gal h3{margin:14px 0 8px;font-size:16px}.gal .x{float:right;border:0;background:#eee;border-radius:999px;padding:8px 14px;font-weight:700}
+.gal .grid{display:flex;flex-wrap:wrap;gap:10px}
+.gal .th{position:relative;cursor:pointer;text-align:center;font-size:12px;color:#444}
+.gal .th .fr{overflow:hidden;border-radius:10px;border:2px solid transparent}
+.gal .th.cur .fr{border-color:#E64980}
+.gal .th iframe{border:0;transform-origin:0 0;pointer-events:none;background:#fff}
+.gal .th .cv{position:absolute;inset:0}
+</style>`;
+async function pack(o){
+  const cs=new Blob([new TextEncoder().encode(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream("deflate"));
+  const b=new Uint8Array(await new Response(cs).arrayBuffer()); let s=""; b.forEach(x=>s+=String.fromCharCode(x));
+  return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function designBar(kind,p){
+  const btns = kind==="card"
+    ? `<button class="b" onclick="__gal()">🎨 디자인 모아 보기 (9종)</button><button class="b w" onclick="__swap()">🪧 포스터로 보기</button>`
+    : `<button class="b" onclick="__gal()">🎨 디자인 모아 보기 (45종)</button><button class="b w" onclick="__swap()">🖼️ 카드뉴스로 보기</button>`;
+  const data=JSON.stringify({k:kind,p,META,LAYM}).replace(/<\//g,"<\\/");
+  return DESIGN_CSS+`<div class="designbar">${btns}</div><script>
+const __D=${data};
+${pack.toString()}
+async function __url(k,p,t){return location.pathname+location.search+"#"+k+"="+await pack(p)+(t?"~t":"");}
+async function __go(k,p){location.href=await __url(k,p);location.reload();}
+function __swap(){const p=__D.p;
+  if(__D.k==="card"){const t=(p.t||[]).concat([{},{},{},{}]);const one=s=>String(s||"").replace(/\\n/g," ");
+    __go("poster",{c:p.c,s:p.s,n:p.n,a:p.a,e:"",h:t[0].title,u:t[0].sub,d:[one(t[1].title),one(t[2].sub)].filter(Boolean),
+      p:t[0].photo,x:one(t[3].title),f:"",l:"basic"});}
+  else{const d=p.d||[];__go("card",{c:p.c,s:p.s,n:p.n,a:p.a,t:[{title:p.h,sub:p.u,photo:p.p},
+    {title:d[0]||p.u||"",sub:d[1]||"",photo:"메뉴 사진"},{title:d[2]||"[기간] · [가격]",sub:d[3]||"",photo:"매장 사진"},
+    {title:p.x||"지금 방문하세요",sub:(p.n||"")+" · #"+(p.a||""),photo:"가게 간판"}]});}
+}
+async function __thumb(k,p,label,cur,w,h,sc){
+  const u=await __url(k,p,1), el=document.createElement("div"); el.className="th"+(cur?" cur":"");
+  el.innerHTML='<div class="fr" style="width:'+(w*sc)+'px;height:'+(h*sc)+'px"><iframe loading="lazy" src="'+u+'" style="width:'+w+'px;height:'+h+'px;transform:scale('+sc+')"></iframe></div><div>'+label+'</div><div class="cv"></div>';
+  el.querySelector(".cv").onclick=()=>__go(k,p); return el;
+}
+async function __gal(){
+  const g=document.createElement("div"); g.className="gal"; g.innerHTML='<div class="in"><button class="x" onclick="this.closest(\\'.gal\\').remove()">닫기 ✕</button><b>🎨 마음에 드는 디자인을 누르세요</b><div class="rows"></div></div>';
+  document.body.appendChild(g); const rows=g.querySelector(".rows"), p=__D.p;
+  const sec=(t)=>{const h=document.createElement("h3");h.textContent=t;const d=document.createElement("div");d.className="grid";rows.append(h,d);return d;};
+  if(__D.k==="card"){
+    for(const cat of ["음식점","소품샵","디저트"]){const grid=sec(cat+" 스타일");
+      for(const m of __D.META.filter(x=>x.c===cat)) grid.append(await __thumb("card",{...p,c:m.c,s:m.s},m.name,p.s===m.s||(!p.s&&false),390,430,.4));}
+  }else{
+    const curS=p.s||"", grid1=sec("📐 구성 바꾸기 (지금 색감 유지)");
+    for(const l of __D.LAYM) grid1.append(await __thumb("poster",{...p,l:l.l},l.name,(p.l||"basic")===l.l,390,600,.3));
+    for(const cat of ["음식점","소품샵","디저트"]){const grid=sec("🎨 색감 바꾸기 · "+cat);
+      for(const m of __D.META.filter(x=>x.c===cat)) grid.append(await __thumb("poster",{...p,c:m.c,s:m.s},m.name,curS===m.s,390,600,.3));}
+  }
+}
+<\/script>`;
+}
+const THUMB_CSS="<style>.toolbar,.designbar,.item>.btn{display:none!important}body{background:#fff!important;margin:0;overflow:hidden}.item{margin:0 auto!important}.item~.item{display:none}.card,.poster{margin:8px auto!important}</style>";
+
 (async()=>{
-  const h=location.hash.slice(1); if(!h) return;
+  let h=location.hash.slice(1); if(!h) return;
+  const thumb=h.endsWith("~t"); if(thumb) h=h.slice(0,-2);
   const i=h.indexOf("="), kind=h.slice(0,i), data=h.slice(i+1);
   try{
     if(!("DecompressionStream" in window)) throw new Error("old");
     const p=await unpack(data);
-    if(kind==="card") show(renderCard(p));
-    else if(kind==="poster") show(renderPoster(p));
-    else if(kind==="ics") renderIcs(p);
+    if(kind==="ics"){renderIcs(p);return;}
+    let html = kind==="card" ? renderCard(p) : renderPoster(p);
+    html = thumb ? html.replace("</body>", THUMB_CSS+"</body>") : html.replace("<body>", "<body>"+designBar(kind,p));
+    show(html);
   }catch(e){
     document.getElementById("box").innerHTML="<h1>링크를 열 수 없어요</h1><p>링크가 잘렸거나 브라우저가 오래됐어요. 링크 전체를 복사해 Chrome이나 Safari 최신 버전에서 열어 주세요.</p>";
   }
 })();
+
 </script></body></html>
