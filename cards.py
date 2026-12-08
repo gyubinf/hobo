@@ -137,6 +137,13 @@ def render(category: str, style: str, store_name: str, area: str, cards: list[di
     base = f"카드뉴스_{store_name}".replace("'", "")
     toolbar = ('<div class="toolbar"><button class="btn sub-btn" onclick="toggleEdit(this)">✏️ 글자 수정</button>'
                '<button class="btn sub-btn" onclick="cutout()">✂️ 누끼</button>'
+               '<select class="btn sub-btn fontsel" onchange="setFont(this.value)" aria-label="글씨체">'
+               '<option value="">🔤 글씨체: 기본</option><option value="Do Hyeon">도현 (굵고 또렷)</option>'
+               '<option value="Black Han Sans">검은고딕 (아주 굵게)</option><option value="Jua">주아 (동글동글)</option>'
+               '<option value="Gaegu">개구 (손글씨 귀엽게)</option><option value="Nanum Pen Script">나눔펜 (손글씨)</option>'
+               '<option value="Gowun Dodum">고운돋움 (부드럽게)</option><option value="Sunflower">해바라기 (깔끔)</option>'
+               '<option value="Noto Sans KR">본고딕 (기본 고딕)</option><option value="Gowun Batang">고운바탕 (명조)</option>'
+               '<option value="Nanum Myeongjo">나눔명조 (고급스럽게)</option></select>'
                '<button class="btn" onclick="saveAll(\'.card\',base,1080)">⬇ 4장 모두 이미지로 저장</button>'
                '<div class="hint">📷 칸을 눌러 사진 넣기 → ✂️ 누끼로 배경 지우기 · 1080×1080 PNG로 저장 · 아이폰은 이미지가 열리면 길게 눌러 저장</div></div>')
     html = (
@@ -162,6 +169,7 @@ TOOLS_CSS = """
 .item{width:min(94vw,540px);margin:0 auto 8px;text-align:center}
 .item .btn{margin:4px 0 18px}
 .hint{width:100%;text-align:center;font-size:12px;color:#666}
+.fontsel{appearance:auto;padding:9px 12px}
 .btn.on{background:#E64980;color:#fff}
 body.editing [data-ed]{outline:2px dashed rgba(230,73,128,.8);outline-offset:2px;cursor:text}
 body.capturing [data-ed]{outline:none!important}
@@ -193,6 +201,17 @@ document.addEventListener('click',ev=>{
   inp.click();
 });
 let lastPhoto=null, bgLib=null;
+const FONT_Q={"Do Hyeon":"Do+Hyeon","Jua":"Jua","Black Han Sans":"Black+Han+Sans","Gowun Dodum":"Gowun+Dodum",
+  "Gowun Batang":"Gowun+Batang:wght@400;700","Nanum Pen Script":"Nanum+Pen+Script","Noto Sans KR":"Noto+Sans+KR:wght@300;700;900",
+  "Nanum Myeongjo":"Nanum+Myeongjo:wght@400;800","Gaegu":"Gaegu:wght@400;700","Sunflower":"Sunflower:wght@300;700"};
+async function setFont(f){
+  const els=document.querySelectorAll('.card,.poster');
+  if(!f){els.forEach(e=>e.style.fontFamily='');return;}
+  if(FONT_Q[f]&&!document.querySelector('link[data-f="'+f+'"]')){const l=document.createElement('link');l.rel='stylesheet';l.dataset.f=f;
+    l.href='https://fonts.googleapis.com/css2?family='+FONT_Q[f]+'&display=swap';document.head.appendChild(l);}
+  els.forEach(e=>e.style.fontFamily="'"+f+"','Apple SD Gothic Neo','Malgun Gothic',sans-serif");
+  try{await document.fonts.load("20px '"+f+"'");}catch(e){}
+}
 function cutMsg(t){let m=document.querySelector('.cutmsg'); if(!m){m=document.createElement('div');m.className='cutmsg';document.body.appendChild(m);}
   if(t===null){m.remove();return;} m.textContent=t;}
 async function cutout(){
@@ -351,6 +370,13 @@ def render_poster(category: str, style: str, store_name: str, area: str, eyebrow
     base = f"포스터_{store_name}".replace("'", "")
     toolbar = ('<div class="toolbar"><button class="btn sub-btn" onclick="toggleEdit(this)">✏️ 글자 수정</button>'
                '<button class="btn sub-btn" onclick="cutout()">✂️ 누끼</button>'
+               '<select class="btn sub-btn fontsel" onchange="setFont(this.value)" aria-label="글씨체">'
+               '<option value="">🔤 글씨체: 기본</option><option value="Do Hyeon">도현 (굵고 또렷)</option>'
+               '<option value="Black Han Sans">검은고딕 (아주 굵게)</option><option value="Jua">주아 (동글동글)</option>'
+               '<option value="Gaegu">개구 (손글씨 귀엽게)</option><option value="Nanum Pen Script">나눔펜 (손글씨)</option>'
+               '<option value="Gowun Dodum">고운돋움 (부드럽게)</option><option value="Sunflower">해바라기 (깔끔)</option>'
+               '<option value="Noto Sans KR">본고딕 (기본 고딕)</option><option value="Gowun Batang">고운바탕 (명조)</option>'
+               '<option value="Nanum Myeongjo">나눔명조 (고급스럽게)</option></select>'
                '<button class="btn" onclick="saveEl(document.querySelector(\'.poster\'),base,1240)">⬇ 이미지로 저장</button>'
                '<button class="btn sub-btn" onclick="window.print()">🖨 A4 인쇄</button>'
                '<div class="hint">📷 칸을 눌러 사진 넣기 → ✂️ 누끼로 배경 지우기 · 아이폰은 저장한 이미지가 열리면 길게 눌러 저장</div></div>')
