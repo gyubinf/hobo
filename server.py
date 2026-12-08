@@ -19,15 +19,19 @@ from urllib.parse import quote
 import cards
 import uvicorn
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
 MCP_API_KEY = os.environ.get("MCP_API_KEY", "")
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+# GitHub Pages 뷰어 주소 (index.html). 이 값이 있으면 링크가 이 주소로 만들어진다.
+VIEWER_URL = os.environ.get("VIEWER_URL", "https://gyubinf.github.io/hobo/")
 KST = timezone(timedelta(hours=9))
 
-mcp = FastMCP("hobo-design", stateless_http=True, json_response=True)
+mcp = FastMCP("hobo-design", stateless_http=True, json_response=True, host="0.0.0.0",
+              transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
 
 # ---------- 링크 만들기 ----------
@@ -55,6 +59,8 @@ def _base_url(ctx: Context | None) -> str:
 
 
 def _link(ctx, kind: str, payload: dict) -> str:
+    if VIEWER_URL:
+        return f"{VIEWER_URL}#{kind}={_pack(payload)}"
     return f"{_base_url(ctx)}/v/{kind}?d={_pack(payload)}"
 
 
