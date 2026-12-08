@@ -173,13 +173,23 @@ TOOLS_CSS = """
 .btn.on{background:#E64980;color:#fff}
 body.editing [data-ed]{outline:2px dashed rgba(230,73,128,.8);outline-offset:2px;cursor:text}
 body.capturing [data-ed]{outline:none!important}
-.photo{cursor:pointer}
+.photo{cursor:pointer;touch-action:none}
+.photo.sel{outline:3px solid #E64980;outline-offset:2px}
+body.capturing .photo.sel{outline:none}
+.photobar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:30;background:#fff;border-radius:14px;
+  box-shadow:0 4px 18px rgba(0,0,0,.18);padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;
+  width:min(94vw,520px);font-size:13px;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+.photobar .t{color:#888}.photobar label{display:flex;align-items:center;gap:6px}
+.photobar input[type=range]{width:130px}
+.photobar button{border:1px solid #ddd;background:#fff;border-radius:999px;padding:7px 11px;font-size:13px;font-weight:700;cursor:pointer}
+.photobar button.k{background:#222;color:#fff;border-color:#222}
+@media print{.photobar{display:none}}
 .card .photo.has-img{flex:1 1 auto;min-height:110px;margin:14px 0}
 .poster .photo.has-img{min-height:160px}
-.photo.cutout{background-size:contain!important;background-repeat:no-repeat;background-color:transparent!important}
+.photo.cutout{background-color:transparent!important}
 .cutmsg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 18px;border-radius:12px;
   font-size:14px;z-index:20;max-width:90vw;text-align:center;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
-.photo.has-img{background-size:cover;background-position:center;border:none!important;color:transparent!important;font-size:0!important}
+.photo.has-img{border:none!important;color:transparent!important;font-size:0!important}
 @media print{.toolbar,.item>.btn,.hint{display:none!important}}
 """
 
@@ -192,13 +202,61 @@ function toggleEdit(btn){
   document.querySelectorAll(ED_SEL).forEach(e=>{e.setAttribute('data-ed','');e.contentEditable=on?'true':'false';});
   btn.classList.toggle('on',on); btn.textContent=on?'✅ 수정 끝내기':'✏️ 글자 수정';
 }
-document.addEventListener('click',ev=>{
-  const ph=ev.target.closest('.photo'); if(!ph) return;
+function pickPhoto(ph){
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
   inp.onchange=()=>{const f=inp.files[0]; if(!f) return; const rd=new FileReader();
-    rd.onload=()=>{ph.style.backgroundImage='url('+rd.result+')'; ph.dataset.src=rd.result; ph.classList.add('has-img');
-      ph.classList.remove('cutout'); lastPhoto=ph;}; rd.readAsDataURL(f);};
+    rd.onload=()=>setPhoto(ph,rd.result,false); rd.readAsDataURL(f);};
   inp.click();
+}
+function setPhoto(ph,url,cut){
+  const im=new Image(); im.onload=()=>{
+    ph._st={url,iw:im.naturalWidth,ih:im.naturalHeight,z:100,dx:0,dy:0,fit:cut?'contain':'cover'};
+    if(!cut) ph.dataset.src=url;
+    ph.classList.add('has-img'); ph.classList.toggle('cutout',!!cut); lastPhoto=ph; applyPhoto(ph); showPhotoBar(ph);
+  }; im.src=url;
+}
+function applyPhoto(ph){
+  const s=ph._st; if(!s) return; const W=ph.clientWidth, H=ph.clientHeight;
+  const base=(s.fit==='contain'?Math.min:Math.max)(W/s.iw,H/s.ih)*s.z/100;
+  const w=s.iw*base, h=s.ih*base;
+  ph.style.backgroundImage='url('+s.url+')';
+  ph.style.backgroundSize=w+'px '+h+'px';
+  ph.style.backgroundPosition=((W-w)/2+s.dx)+'px '+((H-h)/2+s.dy)+'px';
+  ph.style.backgroundRepeat='no-repeat';
+}
+window.addEventListener('resize',()=>document.querySelectorAll('.photo.has-img').forEach(applyPhoto));
+function showPhotoBar(ph){
+  let b=document.querySelector('.photobar');
+  if(!b){b=document.createElement('div');b.className='photobar';document.body.appendChild(b);
+    b.innerHTML='<b>📷 사진 조절</b> <span class="t">끌어서 위치 이동</span>'+
+      '<label>크기 <input type="range" min="40" max="300" value="100"></label>'+
+      '<button data-a="fit">전체 보기</button><button data-a="reset">↺ 원래대로</button>'+
+      '<button data-a="change">사진 바꾸기</button><button data-a="del">사진 빼기</button><button data-a="done" class="k">완료</button>';
+    b.querySelector('input').oninput=e=>{if(!b._ph)return;b._ph._st.z=+e.target.value;applyPhoto(b._ph);};
+    b.onclick=e=>{const a=e.target.dataset.a, q=b._ph; if(!a||!q) return; const s=q._st;
+      if(a==='fit'){s.fit=s.fit==='cover'?'contain':'cover';e.target.textContent=s.fit==='cover'?'전체 보기':'꽉 채우기';applyPhoto(q);}
+      if(a==='reset'){s.z=100;s.dx=0;s.dy=0;b.querySelector('input').value=100;applyPhoto(q);}
+      if(a==='change'){pickPhoto(q);}
+      if(a==='del'){q._st=null;q.classList.remove('has-img','cutout');q.removeAttribute('style');delete q.dataset.src;b.remove();}
+      if(a==='done'){b.remove();document.querySelectorAll('.photo.sel').forEach(x=>x.classList.remove('sel'));}};
+  }
+  document.querySelectorAll('.photo.sel').forEach(x=>x.classList.remove('sel')); ph.classList.add('sel');
+  b._ph=ph; b.querySelector('input').value=ph._st.z;
+  b.querySelector('[data-a=fit]').textContent=ph._st.fit==='cover'?'전체 보기':'꽉 채우기';
+}
+document.addEventListener('click',ev=>{
+  if(ev.target.closest('.photobar')) return;
+  const ph=ev.target.closest('.photo'); if(!ph) return;
+  if(ph._moved){ph._moved=false;return;}
+  if(ph.classList.contains('has-img')){lastPhoto=ph;showPhotoBar(ph);} else pickPhoto(ph);
+});
+document.addEventListener('pointerdown',ev=>{
+  const ph=ev.target.closest('.photo.has-img'); if(!ph||!ph._st) return;
+  const s=ph._st, sx=ev.clientX, sy=ev.clientY, ox=s.dx, oy=s.dy; ph._moved=false;
+  const mv=e=>{const dx=e.clientX-sx, dy=e.clientY-sy; if(Math.abs(dx)+Math.abs(dy)>4) ph._moved=true;
+    s.dx=ox+dx; s.dy=oy+dy; applyPhoto(ph); e.preventDefault();};
+  const up=()=>{document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);};
+  document.addEventListener('pointermove',mv,{passive:false}); document.addEventListener('pointerup',up);
 });
 let lastPhoto=null, bgLib=null;
 const FONT_Q={"Do Hyeon":"Do+Hyeon","Jua":"Jua","Black Han Sans":"Black+Han+Sans","Gowun Dodum":"Gowun+Dodum",
@@ -224,7 +282,7 @@ async function cutout(){
       if(t) cutMsg('✂️ AI 모델 받는 중… '+Math.round(c/t*100)+'%');}});
     cutMsg('✂️ 배경 지우는 중…');
     const url=await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(blob);});
-    ph.style.backgroundImage='url('+url+')'; ph.classList.add('cutout');
+    setPhoto(ph,url,true);
     cutMsg('✅ 누끼 완료! 마음에 안 들면 📷 칸을 눌러 사진을 다시 넣으세요'); setTimeout(()=>cutMsg(null),3000);
   }catch(e){cutMsg(null); alert('누끼를 따지 못했어요. 인터넷 연결을 확인하거나 PC의 Chrome에서 다시 시도해 주세요.');}
 }
